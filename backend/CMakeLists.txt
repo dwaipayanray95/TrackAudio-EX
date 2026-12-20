@@ -127,6 +127,15 @@ target_link_libraries(trackaudio-afv PRIVATE
 if (WIN32)
 target_link_libraries(trackaudio-afv PRIVATE delayimp.lib)
 endif()
+
+if (APPLE)
+  # vcpkg's static OpenSSL only trusts /etc/ssl/cert.pem, which is not a reliable
+  # trust store on recent macOS releases. Have cpp-httplib load the system roots
+  # from the macOS Keychain instead, otherwise HTTPS requests (version check,
+  # slurper) fail and the app refuses to start.
+  target_compile_definitions(trackaudio-afv PRIVATE CPPHTTPLIB_USE_CERTS_FROM_MACOSX_KEYCHAIN)
+  target_link_libraries(trackaudio-afv PRIVATE "-framework CoreFoundation" "-framework Security")
+endif()
 # Set the output directory for the built executable
 set_target_properties(trackaudio-afv
     PROPERTIES

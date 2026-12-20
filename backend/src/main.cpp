@@ -925,8 +925,11 @@ VersionCheckResponse CheckVersionSync()
             } else {
                 errorDetail = "Unable to reach server at all or no internet connection";
             }
-            PLOGE << "Error fetching version: " << errorDetail;
-            MainThreadShared::ShouldRun = false;
+            // Do not block startup on a network/TLS failure: only a confirmed
+            // mandatory update should prevent TrackAudio from running.
+            PLOGW << "Error fetching version, skipping mandatory version check: "
+                  << errorDetail << " (httplib error: " << httplib::to_string(res.error())
+                  << ")";
             return { false, false };
         }
 
@@ -940,8 +943,7 @@ VersionCheckResponse CheckVersionSync()
             return { true, true };
         }
     } catch (const std::exception& e) {
-        MainThreadShared::ShouldRun = false;
-        PLOGE << "Error parsing version: " << e.what();
+        PLOGW << "Error parsing version, skipping mandatory version check: " << e.what();
         return { false, false };
     }
 
@@ -964,10 +966,8 @@ Napi::Object Bootstrap(const Napi::CallbackInfo& info)
     PLOGI << "Version check response obtained, verifying...";
 
     if (!versionCheckResponse.success) {
-        outObject["canRun"] = Napi::Boolean::New(info.Env(), false);
-        outObject["checkSuccessful"] = Napi::Boolean::New(info.Env(), versionCheckResponse.success);
-        PLOGE << "Version check failed, cannot run TrackAudio";
-        return outObject;
+        outObject["checkSuccessful"] = Napi::Boolean::New(info.Env(), false);
+        PLOGW << "Version check could not be completed, continuing anyway";
     }
 
     if (versionCheckResponse.needUpdate) {

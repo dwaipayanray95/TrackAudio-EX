@@ -388,15 +388,24 @@ app
         buttons: ['OK']
       });
       app.quit();
+      return;
+    }
+
+    if (!bootstrapOutput.checkSuccessful) {
+      log.warn(
+        'Mandatory version check could not reach the update server (network or TLS issue), continuing anyway.'
+      );
     }
 
     if (!bootstrapOutput.canRun) {
       dialog.showMessageBoxSync({
         type: 'error',
-        message: 'This application cannot run on this platform.',
+        message:
+          'TrackAudio failed to start. Please check your internet connection and the log file for details.',
         buttons: ['OK']
       });
       app.quit();
+      return;
     }
 
     version = bootstrapOutput.version;
