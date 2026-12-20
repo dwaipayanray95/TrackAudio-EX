@@ -11,6 +11,11 @@ on:
     branches:
       - main
       - 'claude/**'
+    # Don't spend ~20+ minutes rebuilding for documentation-only changes.
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.github/ISSUE_TEMPLATE/**'
 
 concurrency:
   group: mac-unsigned-${{ github.ref }}
@@ -57,14 +62,17 @@ jobs:
           cmake-version: '4.2.x'
 
       - name: Install Homebrew dependencies
-        run: |
-          brew update
-          brew install pkg-config utf8proc
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
+        run: brew install pkg-config utf8proc
 
       # vcpkg compiles all C++ dependencies from source (slow); cache the
-      # resulting binary packages so later runs are much faster.
+      # resulting binary packages so later runs are much faster. Restore and
+      # save are separate steps so the cache is kept even if a later step fails.
       - name: Restore vcpkg binary cache
-        uses: actions/cache@v6
+        id: vcpkg-cache
+        uses: actions/cache/restore@v6
         with:
           path: ${{ github.workspace }}/.vcpkg-cache
           key: vcpkg-macos-arm64-${{ hashFiles('backend/vcpkg.json', '.gitmodules') }}-${{ github.run_id }}
@@ -80,6 +88,13 @@ jobs:
           npm install -g cmake-js
           pnpm run build:backend
           pnpm install
+
+      - name: Save vcpkg binary cache
+        if: always() && steps.vcpkg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ github.workspace }}/.vcpkg-cache
+          key: vcpkg-macos-arm64-${{ hashFiles('backend/vcpkg.json', '.gitmodules') }}-${{ github.run_id }}
 
       # Ad-hoc signing ('-') needs no certificate. Hardened runtime is turned off
       # because, with ad-hoc signing, its library validation would refuse to
