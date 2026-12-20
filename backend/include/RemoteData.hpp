@@ -8,7 +8,7 @@
 #include <string>
 
 #define WIN32_LEAN_AND_MEAN
-#include <httplib.h>
+#include "HttpLib.hpp"
 #ifdef _WIN32
 #include <Windows.h>
 #endif

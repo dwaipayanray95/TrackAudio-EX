@@ -11,7 +11,7 @@
 #include <cctype>
 #include <chrono>
 #include <cstddef>
-#include <httplib.h>
+#include "HttpLib.hpp"
 #include <memory>
 #include <napi.h>
 #include <optional>
