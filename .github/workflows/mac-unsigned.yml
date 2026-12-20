@@ -1,0 +1,108 @@
+name: macOS build (unsigned)
+
+# Builds a TrackAudio .dmg for Apple Silicon without any Apple developer
+# certificate or notarization secrets. The app is ad-hoc signed, so on first
+# launch macOS will block it: open System Settings > Privacy & Security and
+# click "Open Anyway" (or run `xattr -cr /Applications/TrackAudio.app`).
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - 'claude/**'
+
+concurrency:
+  group: mac-unsigned-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-mac:
+    runs-on: macos-latest # Apple Silicon (arm64) runner
+    timeout-minutes: 180
+    env:
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/.vcpkg-cache
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Checkout submodules
+        shell: bash
+        run: |
+          git submodule update --init --recursive backend/vcpkg
+          git submodule update --init --recursive backend/extern/afv-native
+          git submodule update --init --recursive backend/extern/libuiohook
+          cd backend/extern/afv-native
+          git checkout develop-trackaudio
+          cd ../libuiohook
+          git checkout unregister-hook-when-debugging
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.x
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Install Python 3.x
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11.x'
+
+      - name: Setup cmake
+        uses: jwlawson/actions-setup-cmake@v2
+        with:
+          cmake-version: '4.2.x'
+
+      - name: Install Homebrew dependencies
+        run: |
+          brew update
+          brew install pkg-config utf8proc
+
+      # vcpkg compiles all C++ dependencies from source (slow); cache the
+      # resulting binary packages so later runs are much faster.
+      - name: Restore vcpkg binary cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.vcpkg-cache
+          key: vcpkg-macos-arm64-${{ hashFiles('backend/vcpkg.json', '.gitmodules') }}-${{ github.run_id }}
+          restore-keys: |
+            vcpkg-macos-arm64-${{ hashFiles('backend/vcpkg.json', '.gitmodules') }}-
+            vcpkg-macos-arm64-
+
+      - name: Build native backend and install dependencies
+        shell: bash
+        run: |
+          set -e
+          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
+          npm install -g cmake-js
+          pnpm run build:backend
+          pnpm install
+
+      # Ad-hoc signing ('-') needs no certificate. Hardened runtime is turned off
+      # because, with ad-hoc signing, its library validation would refuse to
+      # load the native trackaudio-afv module.
+      - name: Build and package (ad-hoc signed, not notarized)
+        shell: bash
+        run: |
+          set -e
+          cat > electron-builder-mac-unsigned.js <<'EOF'
+          const base = require('./electron-builder-config.js');
+          module.exports = {
+            ...base,
+            mac: { ...base.mac, identity: '-', hardenedRuntime: false, notarize: false }
+          };
+          EOF
+          pnpm run build
+          pnpm exec electron-builder --mac dmg --arm64 \
+            -c electron-builder-mac-unsigned.js --publish=never
+
+      - name: Upload DMG
+        uses: actions/upload-artifact@v4
+        with:
+          name: TrackAudio-macOS-arm64
+          path: dist/*.dmg
+          if-no-files-found: error
+          retention-days: 30
