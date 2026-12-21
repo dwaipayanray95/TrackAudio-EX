@@ -1,0 +1,46 @@
+diff --git a/src/darwin/input_hook.c b/src/darwin/input_hook.c
+index bc64ec1..a56ff9a 100644
+--- a/src/darwin/input_hook.c
++++ b/src/darwin/input_hook.c
+@@ -263,7 +263,11 @@ static int create_event_runloop_info(event_runloop_info **hook) {
+     (*hook)->port = CGEventTapCreate(
+             kCGSessionEventTap,       // kCGHIDEventTap
+             kCGHeadInsertEventTap,    // kCGTailAppendEventTap
+-            kCGEventTapOptionDefault, // kCGEventTapOptionListenOnly See https://github.com/kwhat/jnativehook/issues/22
++            // TrackAudio only observes input (PTT); it never modifies or swallows events.
++            // A listen-only tap only needs the "Input Monitoring" permission, whereas a
++            // default (active) tap needs "Accessibility", which recent macOS releases
++            // only grant to apps with an Accessibility designation.
++            kCGEventTapOptionListenOnly,
+             event_mask,
+             hook_event_proc,
+             NULL);
+@@ -366,15 +370,23 @@ static void destroy_event_runloop_info(event_runloop_info **hook) {
+ }
+ 
+ UIOHOOK_API int hook_run() {
+-    // Check for accessibility before we start the loop.
+-    if (!is_accessibility_enabled()) {
++    // A listen-only event tap needs the Input Monitoring permission (macOS 10.15+),
++    // not Accessibility. Ask for it if missing (shows the system prompt once), but
++    // do not refuse to start: the permission may be granted while we are running.
++    if (__builtin_available(macOS 10.15, *)) {
++        if (!CGPreflightListenEventAccess()) {
++            logger(LOG_LEVEL_WARN, "%s [%u]: Input Monitoring permission not granted, requesting it.\n",
++                    __FUNCTION__, __LINE__);
++            CGRequestListenEventAccess();
++        } else {
++            logger(LOG_LEVEL_DEBUG, "%s [%u]: Input Monitoring permission granted.\n",
++                    __FUNCTION__, __LINE__);
++        }
++    } else if (!is_accessibility_enabled()) {
+         logger(LOG_LEVEL_ERROR, "%s [%u]: Accessibility API is disabled!\n",
+                 __FUNCTION__, __LINE__);
+ 
+         return UIOHOOK_ERROR_AXAPI_DISABLED;
+-    } else {
+-        logger(LOG_LEVEL_DEBUG, "%s [%u]: Accessibility API is enabled.\n",
+-                __FUNCTION__, __LINE__);
+     }
+ 
+     // Try and allocate memory for event_runloop_info.

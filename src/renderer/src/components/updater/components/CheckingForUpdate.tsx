@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
 import { UpdateInfo } from 'electron-updater';
-import useUtilStore from '@renderer/store/utilStore';
 
 interface CheckingForUpdatesProps {
   onUpdatesFound: (update: UpdateInfo) => void;
@@ -13,35 +12,12 @@ const CheckingForUpdates = ({
   onNoUpdatesFound,
   onError
 }: CheckingForUpdatesProps) => {
-  const [os] = useUtilStore((state) => [state.platform]);
-
+  // Note: no Accessibility check on macOS. PTT key capture only needs the Input
+  // Monitoring permission (requested by the native module), and recent macOS
+  // releases no longer let regular apps into the Accessibility list.
   useEffect(() => {
-    if (os === 'darwin') {
-      checkIsTrustedAccessibility().catch((error: unknown) => {
-        onError('Unknown Error!', 'An unknown error occurred while checking for updates.');
-        console.error('Error checking for updates: ', error);
-      });
-    } else {
-      checkForUpdates();
-    }
+    checkForUpdates();
   }, []);
-
-  const checkIsTrustedAccessibility = async () => {
-    try {
-      const isTrusted = await window.api.isTrustedAccessibility();
-      if (isTrusted) {
-        checkForUpdates();
-      } else {
-        onError(
-          'System Permissions Error!',
-          "Check NeoRadar's permissions and restart the client. If the issue persists restart your device."
-        );
-      }
-    } catch (error) {
-      onError('Unknown Error!', 'An unknown error occurred while checking for updates.');
-      console.error('Error checking for updates: ', error);
-    }
-  };
 
   const checkForUpdates = () => {
     try {

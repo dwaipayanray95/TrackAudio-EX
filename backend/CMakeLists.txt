@@ -44,6 +44,30 @@ add_definitions(-DCPPHTTPLIB_OPENSSL_SUPPORT=1)
 add_definitions(-DNAPI_VERSION=7)
 set(AFV_STATIC 1)
 
+if (APPLE)
+  # Make libuiohook use a listen-only event tap gated on Input Monitoring instead
+  # of requiring Accessibility, which recent macOS no longer grants to apps like
+  # TrackAudio (PTT key binding would otherwise never start). Idempotent.
+  find_package(Git REQUIRED)
+  set(UIOHOOK_PATCH "${CMAKE_CURRENT_SOURCE_DIR}/patches/libuiohook-macos-input-monitoring.patch")
+  set(UIOHOOK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/extern/libuiohook")
+  execute_process(
+    COMMAND ${GIT_EXECUTABLE} apply --reverse --check ${UIOHOOK_PATCH}
+    WORKING_DIRECTORY ${UIOHOOK_DIR}
+    RESULT_VARIABLE UIOHOOK_PATCH_ALREADY_APPLIED
+    OUTPUT_QUIET ERROR_QUIET)
+  if (NOT UIOHOOK_PATCH_ALREADY_APPLIED EQUAL 0)
+    execute_process(
+      COMMAND ${GIT_EXECUTABLE} apply ${UIOHOOK_PATCH}
+      WORKING_DIRECTORY ${UIOHOOK_DIR}
+      RESULT_VARIABLE UIOHOOK_PATCH_RESULT)
+    if (NOT UIOHOOK_PATCH_RESULT EQUAL 0)
+      message(FATAL_ERROR "Failed to apply ${UIOHOOK_PATCH}")
+    endif()
+    message(STATUS "Applied libuiohook macOS Input Monitoring patch")
+  endif()
+endif()
+
 add_subdirectory(extern/afv-native)
 add_subdirectory(extern/libuiohook)
 add_subdirectory(extern/utf8proc)
