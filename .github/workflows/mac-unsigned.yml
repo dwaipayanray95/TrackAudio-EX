@@ -37,12 +37,13 @@ jobs:
             arch: arm64
           - runner: macos-15-intel # Intel (x64)
             arch: x64
-    env:
-      # Keep the cache OUTSIDE the project folder, otherwise electron-builder
-      # packs it into the app (it added ~109 MB to the DMG).
-      VCPKG_DEFAULT_BINARY_CACHE: ${{ runner.temp }}/vcpkg-cache
-
     steps:
+      # Keep the vcpkg cache OUTSIDE the project folder, otherwise electron-builder
+      # packs it into the app (it added ~109 MB to the DMG). Set in a step because
+      # the runner context isn't available in job-level env.
+      - name: Set vcpkg cache location
+        run: echo "VCPKG_DEFAULT_BINARY_CACHE=$RUNNER_TEMP/vcpkg-cache" >> "$GITHUB_ENV"
+
       - name: Checkout code
         uses: actions/checkout@v7
 
