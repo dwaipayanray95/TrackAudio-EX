@@ -19,7 +19,14 @@ module.exports = {
     '!{.env,.env.*,.npmrc,pnpm-lock.yaml}',
     '!{.gitignore,.gitmodules,.sentryclirc,MANDATORY_VERSION}',
     '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}',
-    '!backend/*'
+    '!backend/*',
+    // Never ship build caches, docs, helper scripts or source maps inside app.asar.
+    // (.vcpkg-cache alone added ~109 MB to a CI build.)
+    '!.vcpkg-cache{,/**}',
+    '!docs{,/**}',
+    '!scripts{,/**}',
+    '!electron-builder-*.js',
+    '!out/**/*.map'
   ],
   asarUnpack: ['resources/**', './src/renderer/src/assets/md80_error.mp3'],
   win: {
@@ -45,6 +52,8 @@ module.exports = {
     include: 'build/installer.nsh'
   },
   mac: {
+    // The UI is English-only; drop Chromium's ~110 other locales (~50 MB).
+    electronLanguages: ['en'],
     entitlementsInherit: 'build/entitlements.mac.plist',
     notarize: true,
     extraFiles: [

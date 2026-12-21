@@ -38,7 +38,9 @@ jobs:
           - runner: macos-15-intel # Intel (x64)
             arch: x64
     env:
-      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/.vcpkg-cache
+      # Keep the cache OUTSIDE the project folder, otherwise electron-builder
+      # packs it into the app (it added ~109 MB to the DMG).
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ runner.temp }}/vcpkg-cache
 
     steps:
       - name: Checkout code
@@ -89,7 +91,7 @@ jobs:
         id: vcpkg-cache
         uses: actions/cache/restore@v6
         with:
-          path: ${{ github.workspace }}/.vcpkg-cache
+          path: ${{ runner.temp }}/vcpkg-cache
           key: vcpkg-macos-${{ matrix.arch }}-${{ hashFiles('backend/vcpkg.json', '.gitmodules') }}-${{ github.run_id }}
           restore-keys: |
             vcpkg-macos-${{ matrix.arch }}-${{ hashFiles('backend/vcpkg.json', '.gitmodules') }}-
@@ -112,26 +114,19 @@ jobs:
         if: always() && steps.vcpkg-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
-          path: ${{ github.workspace }}/.vcpkg-cache
+          path: ${{ runner.temp }}/vcpkg-cache
           key: vcpkg-macos-${{ matrix.arch }}-${{ hashFiles('backend/vcpkg.json', '.gitmodules') }}-${{ github.run_id }}
 
-      # Ad-hoc signing ('-') needs no certificate. Hardened runtime is turned off
-      # because, with ad-hoc signing, its library validation would refuse to
-      # load the native trackaudio-afv module.
+      # Ad-hoc signed, not notarized: see electron-builder-mac-unsigned.js.
       - name: Build and package (ad-hoc signed, not notarized)
         shell: bash
         run: |
           set -e
-          cat > electron-builder-mac-unsigned.js <<'EOF'
-          const base = require('./electron-builder-config.js');
-          module.exports = {
-            ...base,
-            mac: { ...base.mac, identity: '-', hardenedRuntime: false, notarize: false }
-          };
-          EOF
           pnpm run build
           pnpm exec electron-builder --mac dmg --${{ matrix.arch }} \
             -c electron-builder-mac-unsigned.js --publish=never
+          pnpm run verify:asar-deps
+          ls -lh dist/*.dmg
 
       - name: Upload DMG
         uses: actions/upload-artifact@v7
