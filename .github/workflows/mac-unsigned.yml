@@ -92,7 +92,11 @@ jobs:
             vcpkg-macos-${{ matrix.arch }}-${{ hashFiles('backend/vcpkg.json', '.gitmodules') }}-
             vcpkg-macos-${{ matrix.arch }}-
 
+      # Normally ~16 min without cache (much less with it). The limit makes a
+      # stalled download (seen on an Intel runner) fail fast instead of burning
+      # the whole job timeout; the cache step below still saves finished work.
       - name: Build native backend and install dependencies
+        timeout-minutes: 60
         shell: bash
         run: |
           set -e
