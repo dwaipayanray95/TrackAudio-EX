@@ -77,7 +77,10 @@ jobs:
         env:
           HOMEBREW_NO_AUTO_UPDATE: '1'
           HOMEBREW_NO_INSTALL_CLEANUP: '1'
-        run: brew install pkg-config utf8proc
+        # utf8proc is vendored in backend/extern/utf8proc, so only pkg-config is
+        # needed, and the runner images usually ship it. Homebrew can take 20+
+        # minutes on slow runners, so only install when actually missing.
+        run: command -v pkg-config || brew install pkg-config
 
       # vcpkg compiles all C++ dependencies from source (slow); cache the
       # resulting binary packages so later runs are much faster. Restore and
