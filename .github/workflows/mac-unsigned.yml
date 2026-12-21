@@ -85,6 +85,17 @@ jobs:
         # minutes on slow runners, so only install when actually missing.
         run: command -v pkg-config || brew install pkg-config
 
+      # Intel runners have Homebrew in /usr/local, whose include dir the compiler
+      # searches by default, so Homebrew's OpenSSL headers shadow the vcpkg ones
+      # (afv-native then fails with -Werror deprecation errors, and headers would
+      # not match the linked library). Apple Silicon Homebrew lives in
+      # /opt/homebrew and is not affected.
+      - name: Hide Homebrew OpenSSL headers (Intel)
+        if: matrix.arch == 'x64'
+        run: |
+          for f in $(brew list --formula | grep -E '^openssl'); do brew unlink "$f" || true; done
+          ls /usr/local/include/openssl 2>/dev/null && echo "WARNING: /usr/local/include/openssl still present" || echo "OK: no OpenSSL headers in /usr/local/include"
+
       # vcpkg compiles all C++ dependencies from source (slow); cache the
       # resulting binary packages so later runs are much faster. Restore and
       # save are separate steps so the cache is kept even if a later step fails.

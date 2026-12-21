@@ -67,6 +67,15 @@ fi
 
 command -v cmake-js >/dev/null 2>&1 || npm install -g cmake-js
 
+# On Intel Macs Homebrew lives in /usr/local, which the compiler searches by
+# default: Homebrew's OpenSSL headers would shadow the project's own copy and
+# break the build of afv-native.
+if [[ -d /usr/local/include/openssl ]]; then
+  fail "Found OpenSSL headers in /usr/local/include (Homebrew on an Intel Mac).
+They break this build. Temporarily hide them with:  brew unlink openssl@3
+(re-link afterwards with:  brew link openssl@3)"
+fi
+
 free_gb=$(df -g "$ROOT" | awk 'NR==2 {print $4}')
 if ((free_gb < 15)) && ((SKIP_BACKEND == 0)); then
   echo "WARNING: only ${free_gb} GB free; a first build can need ~15 GB."
