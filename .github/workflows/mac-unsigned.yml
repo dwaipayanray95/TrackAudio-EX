@@ -1,6 +1,6 @@
 name: macOS build (unsigned)
 
-# Builds a TrackAudio .dmg for Apple Silicon without any Apple developer
+# Builds TrackAudio .dmg files for Apple Silicon and Intel Macs without any Apple developer
 # certificate or notarization secrets. The app is ad-hoc signed, so on first
 # launch macOS will block it: open System Settings > Privacy & Security and
 # click "Open Anyway" (or run `xattr -cr /Applications/TrackAudio.app`).
@@ -23,8 +23,20 @@ concurrency:
 
 jobs:
   build-mac:
-    runs-on: macos-latest # Apple Silicon (arm64) runner
+    name: build-mac (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 180
+    # GitHub's Apple Silicon runners are often short on capacity and jobs can sit
+    # in the queue until GitHub gives up. The Intel build runs in parallel as a
+    # fallback: it also works on Apple Silicon Macs through Rosetta 2.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest # Apple Silicon (arm64)
+            arch: arm64
+          - runner: macos-15-intel # Intel (x64)
+            arch: x64
     env:
       VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/.vcpkg-cache
 
@@ -75,10 +87,10 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ${{ github.workspace }}/.vcpkg-cache
-          key: vcpkg-macos-arm64-${{ hashFiles('backend/vcpkg.json', '.gitmodules') }}-${{ github.run_id }}
+          key: vcpkg-macos-${{ matrix.arch }}-${{ hashFiles('backend/vcpkg.json', '.gitmodules') }}-${{ github.run_id }}
           restore-keys: |
-            vcpkg-macos-arm64-${{ hashFiles('backend/vcpkg.json', '.gitmodules') }}-
-            vcpkg-macos-arm64-
+            vcpkg-macos-${{ matrix.arch }}-${{ hashFiles('backend/vcpkg.json', '.gitmodules') }}-
+            vcpkg-macos-${{ matrix.arch }}-
 
       - name: Build native backend and install dependencies
         shell: bash
@@ -94,7 +106,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: ${{ github.workspace }}/.vcpkg-cache
-          key: vcpkg-macos-arm64-${{ hashFiles('backend/vcpkg.json', '.gitmodules') }}-${{ github.run_id }}
+          key: vcpkg-macos-${{ matrix.arch }}-${{ hashFiles('backend/vcpkg.json', '.gitmodules') }}-${{ github.run_id }}
 
       # Ad-hoc signing ('-') needs no certificate. Hardened runtime is turned off
       # because, with ad-hoc signing, its library validation would refuse to
@@ -111,13 +123,13 @@ jobs:
           };
           EOF
           pnpm run build
-          pnpm exec electron-builder --mac dmg --arm64 \
+          pnpm exec electron-builder --mac dmg --${{ matrix.arch }} \
             -c electron-builder-mac-unsigned.js --publish=never
 
       - name: Upload DMG
         uses: actions/upload-artifact@v7
         with:
-          name: TrackAudio-macOS-arm64
+          name: TrackAudio-macOS-${{ matrix.arch }}
           path: dist/*.dmg
           if-no-files-found: error
           retention-days: 30
